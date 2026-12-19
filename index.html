@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>英文單字互動學習字卡 App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            appBg: '#121212',
+            cardFront: '#2C2C2E',
+            cardBack: '#172554',
+            cardBackHover: '#1A2756',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #121212;
+      color: #F5F5F7;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* 3D 翻轉容器設定 */
+    .perspective-1000 {
+      perspective: 1200px;
+    }
+
+    .preserve-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .flipped {
+      transform: rotateY(180deg);
+    }
+
+    .backface-hidden {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    .rotate-y-180 {
+      transform: rotateY(180deg);
+    }
+
+    /* 聲波跳動動畫 */
+    @keyframes soundWave {
+      0%, 100% { height: 6px; }
+      50% { height: 18px; }
+    }
+
+    .wave-bar {
+      width: 3px;
+      height: 6px;
+      border-radius: 9999px;
+      background-color: currentColor;
+      transition: height 0.15s ease;
+    }
+
+    .speaking .wave-bar:nth-child(1) { animation: soundWave 0.6s ease-in-out infinite 0.0s; }
+    .speaking .wave-bar:nth-child(2) { animation: soundWave 0.6s ease-in-out infinite 0.15s; }
+    .speaking .wave-bar:nth-child(3) { animation: soundWave 0.6s ease-in-out infinite 0.3s; }
+    .speaking .wave-bar:nth-child(4) { animation: soundWave 0.6s ease-in-out infinite 0.45s; }
+
+    /* 麥克風錄音紅色閃爍動畫 */
+    @keyframes micBlink {
+      0%, 100% {
+        background-color: #ef4444;
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+      }
+      50% {
+        background-color: #dc2626;
+        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+      }
+    }
+
+    .mic-recording {
+      animation: micBlink 1s infinite ease-in-out;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1C1C1E;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3A3A3C;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #48484A;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-[#121212] text-white overflow-x-hidden">
+
+  <!-- 頂部工具列 -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-4 pb-2 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">英文單字互動字卡</h1>
+        <p id="tts-status-badge" class="text-[11px] text-emerald-400 flex items-center gap-1">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>
+          <span>零延遲語音引擎就緒</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- 功能操作按鈕群 -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <!-- 語速切換按鈕 -->
+      <button id="btn-rate" type="button" title="切換發音語速"
+        class="px-2.5 py-2 rounded-xl bg-[#242426] hover:bg-[#323236] active:scale-95 transition text-xs font-semibold text-gray-200 border border-white/10 flex items-center gap-1">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span id="rate-label">1.0x</span>
+      </button>
+
+      <!-- 自動發音切換 -->
+      <button id="btn-autoplay" type="button" title="切換自動朗讀"
+        class="px-2.5 py-2 rounded-xl bg-[#242426] hover:bg-[#323236] active:scale-95 transition text-xs font-medium text-gray-300 border border-white/10 flex items-center gap-1.5">
+        <span id="autoplay-dot" class="w-2 h-2 rounded-full bg-gray-500"></span>
+        <span class="hidden sm:inline">自動發音</span>
+        <span class="sm:hidden">自動</span>
+      </button>
+
+      <!-- 單字總覽清單 -->
+      <button id="btn-list" type="button" title="單字總覽清單"
+        class="p-2 rounded-xl bg-[#242426] hover:bg-[#323236] active:scale-95 transition text-gray-200 border border-white/10">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      </button>
+
+      <!-- 匯入 CSV -->
+      <label for="csv-upload" title="上傳自訂 CSV 檔"
+        class="cursor-pointer px-2.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 transition text-xs font-semibold text-white flex items-center gap-1.5 shadow-sm">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span class="hidden sm:inline">匯入 CSV</span>
+        <span class="sm:hidden">CSV</span>
+      </label>
+      <input id="csv-upload" type="file" accept=".csv,text/csv" class="hidden" />
+    </div>
+  </header>
+
+  <!-- 通知橫幅 (Toast) -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 -translate-y-2">
+    <div id="toast-message" class="px-4 py-2 rounded-full bg-gray-800/95 text-white text-xs sm:text-sm font-medium shadow-xl border border-white/15 backdrop-blur-md">
+      提示訊息
+    </div>
+  </div>
+
+  <!-- 主要學習卡片舞台 -->
+  <main class="flex-1 w-full max-w-3xl mx-auto px-4 py-3 flex flex-col items-center justify-center">
+    
+    <!-- 進度條 -->
+    <div class="w-full mb-3 flex items-center gap-3">
+      <div class="flex-1 h-1.5 bg-[#242426] rounded-full overflow-hidden">
+        <div id="progress-bar" class="h-full bg-blue-500 rounded-full transition-all duration-300" style="width: 3.44%;"></div>
+      </div>
+      <span id="progress-percent" class="text-xs text-gray-400 font-mono w-10 text-right">3%</span>
+    </div>
+
+    <!-- 3D 翻轉卡片區域 -->
+    <div id="card-stage" class="w-full perspective-1000 relative" style="min-height: 410px; height: 58vh; max-height: 520px;">
+      <div id="flashcard" class="w-full h-full relative preserve-3d cursor-pointer rounded-2xl shadow-2xl">
+        
+        <!-- ==================== 字卡正面 ==================== -->
+        <section id="card-front"
+          class="absolute inset-0 w-full h-full backface-hidden bg-[#2C2C2E] rounded-2xl p-6 sm:p-8 flex flex-col justify-between border border-white/[0.07] shadow-[0_20px_50px_rgba(0,0,0,0.55)]">
+          
+          <!-- 正面頂部：左上角進度計數 + 右上角喇叭與選單 -->
+          <div class="flex items-center justify-between">
+            <span id="card-counter" class="text-sm sm:text-base font-semibold text-white/75 tracking-wide font-mono">
+              1/29
+            </span>
+
+            <div class="flex items-center gap-2">
+              <!-- 右上角快速喇叭按鈕 -->
+              <button type="button" data-action="speak-word" aria-label="單字發音"
+                class="speak-word-btn p-2.5 rounded-full bg-white/10 hover:bg-white/20 active:scale-90 transition text-white flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+              </button>
+
+              <!-- 右上角三點選單 (重置字庫) -->
+              <div class="relative">
+                <button id="btn-card-menu" type="button" aria-label="更多選項"
+                  class="p-2 rounded-full hover:bg-white/10 active:scale-90 transition text-white/75 hover:text-white">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/>
+                  </svg>
+                </button>
+                <div id="card-dropdown" class="hidden absolute right-0 mt-1 w-44 rounded-xl bg-[#1E1E20] border border-white/15 shadow-xl py-1.5 z-30 text-sm">
+                  <button id="btn-reset-default" type="button" class="w-full text-left px-3.5 py-2 hover:bg-white/10 text-gray-200 flex items-center gap-2">
+                    <span>恢復內建 29 單字</span>
+                  </button>
+                  <button id="btn-open-list-menu" type="button" class="w-full text-left px-3.5 py-2 hover:bg-white/10 text-gray-200 flex items-center gap-2">
+                    <span>選擇指定單字</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 正面中央：單字 (詞性) 與 醒目單字發音按鈕 -->
+          <div class="my-auto flex flex-col items-start justify-center px-1 sm:px-3">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-6">
+              <h2 id="front-word" class="text-4xl sm:text-5xl md:text-6xl font-bold text-white tracking-tight leading-tight">
+                singer
+              </h2>
+              <span id="front-pos" class="text-2xl sm:text-3xl md:text-4xl font-medium text-white/85">
+                (n.)
+              </span>
+            </div>
+
+            <!-- 醒目單字發音按鈕（含聲波視覺回饋） -->
+            <button type="button" data-action="speak-word"
+              class="speak-word-btn group inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-white/10 hover:bg-blue-600/80 active:scale-95 transition-all duration-150 border border-white/15 shadow-md">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-blue-300 group-hover:text-white transition" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+              <span class="text-sm sm:text-base font-semibold text-white">單字發音</span>
+              <span class="wave-indicator flex items-center gap-0.5 h-4 text-blue-300 group-hover:text-white">
+                <span class="wave-bar"></span>
+                <span class="wave-bar"></span>
+                <span class="wave-bar"></span>
+                <span class="wave-bar"></span>
+              </span>
+            </button>
+          </div>
+
+          <!-- 正面底部：查看答案提示 -->
+          <div class="text-center pt-2">
+            <span class="text-sm sm:text-base font-medium text-white/60 tracking-wider hover:text-white/90 transition">
+              查看答案
+            </span>
+          </div>
+        </section>
+
+        <!-- ==================== 字卡背面 ==================== -->
+        <section id="card-back"
+          class="absolute inset-0 w-full h-full backface-hidden rotate-y-180 bg-[#172554] rounded-2xl p-6 sm:p-8 flex flex-col justify-between border border-blue-400/20 shadow-[0_20px_50px_rgba(15,23,42,0.75)] overflow-y-auto">
+          
+          <!-- 背面頂部：[中文] 中文解釋 + 單字對照發音按鈕 -->
+          <div>
+            <div class="flex items-start justify-between gap-3 mb-5">
+              <div class="text-2xl sm:text-3xl font-bold text-white leading-snug tracking-wide">
+                <span class="text-blue-300 font-semibold">[中文]</span>
+                <span id="back-meaning" class="ml-1.5">歌手</span>
+              </div>
+
+              <!-- 背面右上角：單字快速重聽 -->
+              <button type="button" data-action="speak-word" title="朗讀單字"
+                class="speak-word-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs sm:text-sm font-medium text-blue-100 border border-white/10">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                </svg>
+                <span id="back-word-chip" class="font-semibold">singer</span>
+              </button>
+            </div>
+
+            <!-- 背面主要內容：項目符號 [例句] 區塊 -->
+            <div class="space-y-4 mt-2">
+              <div class="flex items-start gap-3">
+                <span class="text-white text-xl leading-relaxed select-none">•</span>
+                <div class="flex-1">
+                  <div class="text-base sm:text-lg font-medium text-blue-200/90 mb-1.5">
+                    [例句]
+                  </div>
+                  <!-- 例句文字與綠色麥克風按鈕並排 -->
+                  <div class="flex items-start justify-between gap-3">
+                    <p id="back-example" class="text-xl sm:text-2xl md:text-[26px] font-medium text-white leading-relaxed tracking-normal">
+                      The singer on TV is Dua Lipa.
+                    </p>
+                    <button id="btn-mic-practice" type="button" title="點擊錄音練習發音" aria-label="點擊錄音練習發音"
+                      class="shrink-0 mt-1 p-3 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 transition-all text-white shadow-lg">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                        <line x1="12" y1="19" x2="12" y2="22"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <!-- 語音辨識結果顯示區塊（位於例句下方） -->
+                  <p id="speech-result-text" class="hidden mt-2.5 text-base sm:text-lg font-medium text-emerald-300 bg-white/10 px-3.5 py-2 rounded-xl border border-white/10"></p>
+                </div>
+              </div>
+
+              <!-- 例句發音與單字對照按鈕列 -->
+              <div class="pl-6 pt-2 flex flex-wrap items-center gap-3">
+                <button type="button" data-action="speak-example"
+                  class="speak-example-btn group inline-flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-blue-500 hover:bg-blue-400 active:scale-95 transition-all duration-150 text-white font-semibold text-sm sm:text-base shadow-lg shadow-blue-950/50">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                  </svg>
+                  <span>例句發音</span>
+                  <span class="wave-indicator flex items-center gap-0.5 h-4 text-white">
+                    <span class="wave-bar"></span>
+                    <span class="wave-bar"></span>
+                    <span class="wave-bar"></span>
+                    <span class="wave-bar"></span>
+                  </span>
+                </button>
+
+                <button type="button" data-action="speak-word"
+                  class="speak-word-btn inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 transition text-white/90 font-medium text-sm border border-white/15">
+                  <span>🔊 單字發音</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 背面底部：精緻膠囊按鈕 -->
+          <div class="flex items-center justify-between pt-3">
+            <button type="button" data-action="flip-front"
+              class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.07] hover:bg-white/[0.15] active:scale-95 transition border border-white/20 text-xs sm:text-sm font-medium text-blue-100">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                <path d="M9.5 9h5"/><path d="M12 6.5v5"/>
+              </svg>
+              <span>翻回正面</span>
+            </button>
+
+            <span class="text-xs text-blue-200/50 hidden sm:inline">點擊卡片空白處亦可翻面</span>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- 底部導覽操控列 -->
+    <div class="w-full mt-5 flex items-center justify-between gap-2 sm:gap-4">
+      <button id="btn-prev" type="button"
+        class="flex-1 sm:flex-initial sm:min-w-[130px] py-3.5 px-4 rounded-2xl bg-[#242426] hover:bg-[#323236] active:scale-95 transition border border-white/10 flex items-center justify-center gap-2 text-sm sm:text-base font-semibold text-gray-200 shadow-md">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        <span>上一張</span>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-shuffle" type="button" title="隨機洗牌"
+          class="p-3.5 rounded-2xl bg-[#242426] hover:bg-[#323236] active:scale-95 transition border border-white/10 text-gray-300 hover:text-white shadow-md">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+
+        <button id="btn-flip" type="button"
+          class="py-3.5 px-6 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-95 transition text-sm sm:text-base font-bold text-white shadow-lg shadow-blue-900/30">
+          翻面
+        </button>
+      </div>
+
+      <button id="btn-next" type="button"
+        class="flex-1 sm:flex-initial sm:min-w-[130px] py-3.5 px-4 rounded-2xl bg-[#242426] hover:bg-[#323236] active:scale-95 transition border border-white/10 flex items-center justify-center gap-2 text-sm sm:text-base font-semibold text-gray-200 shadow-md">
+        <span>下一張</span>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+
+    <!-- 快捷鍵提示 -->
+    <div class="mt-3 text-center text-[11px] text-gray-500 hidden sm:block">
+      快捷鍵：<kbd class="px-1.5 py-0.5 bg-[#242426] rounded border border-white/10 text-gray-300">←</kbd> 上一張 · 
+      <kbd class="px-1.5 py-0.5 bg-[#242426] rounded border border-white/10 text-gray-300">Space</kbd> 翻面 · 
+      <kbd class="px-1.5 py-0.5 bg-[#242426] rounded border border-white/10 text-gray-300">→</kbd> 下一張 · 
+      <kbd class="px-1.5 py-0.5 bg-[#242426] rounded border border-white/10 text-gray-300">R</kbd> 發音
+    </div>
+  </main>
+
+  <!-- ==================== 單字總覽清單 Modal ==================== -->
+  <div id="list-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#1C1C1E] border border-white/15 rounded-2xl w-full max-w-2xl max-h-[82vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-bold text-white">單字總覽清單 (<span id="modal-total-count">29</span>)</h3>
+          <p class="text-xs text-gray-400">點擊單字可立即跳轉至該卡片，點擊喇叭可直接試聽</p>
+        </div>
+        <button id="btn-close-modal" type="button" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-300">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- 搜尋框 -->
+      <div class="p-3 border-b border-white/10 bg-[#161618]">
+        <input id="search-input" type="text" placeholder="搜尋英文單字或中文解釋（例如：race、颱風）..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-[#242426] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500" />
+      </div>
+
+      <!-- 單字列表容器 -->
+      <div id="word-list-container" class="flex-1 overflow-y-auto divide-y divide-white/5 p-2">
+        <!-- 由 JS 動態生成 -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 1. 內建完整 29 筆單字資料
+     */
+    const DEFAULT_VOCABULARY = [
+      { word: "singer", pos: "n.", meaning: "歌手", example: "The singer on TV is Dua Lipa." },
+      { word: "woodpecker", pos: "n.", meaning: "啄木鳥", example: "The woodpecker has a sharp beak." },
+      { word: "bargain", pos: "n.", meaning: "特價商品", example: "Did you buy it at a high cost? No, it's a bargain!" },
+      { word: "elegant", pos: "adj.", meaning: "優雅的", example: "The scarf with pearls around your neck is elegant." },
+      { word: "coat", pos: "n.", meaning: "外套/大衣", example: "The weather is getting colder, so put on a coat." },
+      { word: "thief", pos: "n.", meaning: "小偷", example: "Our house was broken into by a thief last night." },
+      { word: "binoculars", pos: "n.", meaning: "雙筒望遠鏡", example: "He looked through the binoculars." },
+      { word: "jewelry", pos: "n.", meaning: "珠寶/首飾", example: "My jewelry is all gone." },
+      { word: "receipt", pos: "n.", meaning: "發票/收據", example: "This is a receipt when Jordan took a trip to Taiwan." },
+      { word: "typhoon", pos: "n.", meaning: "颱風", example: "I saw a huge typhoon on the news." },
+      { word: "damaged", pos: "adj.", meaning: "受損的", example: "Many houses were damaged in the typhoon." },
+      { word: "Mandarin", pos: "n.", meaning: "華語/國語", example: "Mandarin is useful in Taiwan." },
+      { word: "perhaps", pos: "adv.", meaning: "也許/可能", example: "Perhaps I will visit the island again next summer." },
+      { word: "sport", pos: "n.", meaning: "運動", example: "Do you play any sports?" },
+      { word: "race", pos: "n.", meaning: "競賽", example: "Jimmy is going to join a 100-meter race." },
+      { word: "soccer", pos: "n.", meaning: "足球", example: "Soccer is a popular sport in the world." },
+      { word: "jog", pos: "v.", meaning: "慢跑", example: "I go jogging every day." },
+      { word: "swim", pos: "v.", meaning: "游泳", example: "Sam manages to swim back to the shore." },
+      { word: "hobby", pos: "n.", meaning: "嗜好", example: "Music is my favorite hobby." },
+      { word: "photo", pos: "n.", meaning: "照片", example: "He took a photo with the famous singer." },
+      { word: "bakery", pos: "n.", meaning: "麵包店", example: "There is a bakery across from the department store." },
+      { word: "drugstore", pos: "n.", meaning: "藥局", example: "Teddy bought some medicine at the drugstore." },
+      { word: "factory", pos: "n.", meaning: "工廠", example: "Most factories are in the suburbs." },
+      { word: "hospital", pos: "n.", meaning: "醫院", example: "Frank was discharged from the hospital." },
+      { word: "post office", pos: "n.", meaning: "郵局", example: "People can buy stamps at post offices." },
+      { word: "police station", pos: "n.", meaning: "警察局", example: "Amy feels safe because there is a police station next door." },
+      { word: "stationery store", pos: "n.", meaning: "文具店", example: "We can buy different kinds of stationery at this store." },
+      { word: "restaurant", pos: "n.", meaning: "餐廳", example: "Owen celebrated his birthday at that restaurant." },
+      { word: "scene", pos: "n.", meaning: "景色/現場", example: "The boat in the harbor makes a beautiful scene." }
+    ];
+
+    /**
+     * 2. 零延遲語音引擎控制器 (Zero-Latency Web Speech TTS Engine)
+     */
+    class ZeroLatencyTTS {
+      constructor() {
+        this.synth = window.speechSynthesis || null;
+        this.selectedVoice = null;
+        this.rate = 1.0;
+        this.isWarmedUp = false;
+        this.utteranceCache = new Map();
+        this.activeType = null;
+
+        this.init();
+      }
+
+      init() {
+        if (!this.synth) {
+          this.updateStatusBadge('此瀏覽器不支援語音合成', false);
+          return;
+        }
+
+        this.loadVoices();
+        if (typeof this.synth.onvoiceschanged !== 'undefined') {
+          this.synth.onvoiceschanged = () => {
+            this.loadVoices();
+            this.rebuildCache();
+          };
+        }
+
+        const warmUpHandler = () => {
+          this.warmUp();
+          window.removeEventListener('pointerdown', warmUpHandler, true);
+          window.removeEventListener('keydown', warmUpHandler, true);
+        };
+        window.addEventListener('pointerdown', warmUpHandler, true);
+        window.addEventListener('keydown', warmUpHandler, true);
+      }
+
+      loadVoices() {
+        if (!this.synth) return;
+        const voices = this.synth.getVoices();
+        if (!voices || voices.length === 0) return;
+
+        const preferredNames = [
+          'Samantha',
+          'Alex',
+          'Microsoft Zira',
+          'Microsoft David',
+          'Microsoft Aria',
+          'Google US English',
+          'Daniel'
+        ];
+
+        let bestVoice = null;
+
+        for (const name of preferredNames) {
+          bestVoice = voices.find(v => v.name.includes(name) && v.lang.startsWith('en'));
+          if (bestVoice) break;
+        }
+
+        if (!bestVoice) {
+          bestVoice = voices.find(v => v.lang === 'en-US' && v.localService);
+        }
+
+        if (!bestVoice) {
+          bestVoice = voices.find(v => v.lang === 'en-US') || voices.find(v => v.lang.startsWith('en'));
+        }
+
+        this.selectedVoice = bestVoice || null;
+        if (this.selectedVoice) {
+          this.updateStatusBadge(`零延遲語音就緒 (${this.selectedVoice.name.split(' ')[0]})`, true);
+        }
+      }
+
+      updateStatusBadge(text, isReady) {
+        const badge = document.getElementById('tts-status-badge');
+        if (!badge) return;
+        badge.className = `text-[11px] flex items-center gap-1 ${isReady ? 'text-emerald-400' : 'text-amber-400'}`;
+        badge.innerHTML = `
+          <span class="w-1.5 h-1.5 rounded-full ${isReady ? 'bg-emerald-400' : 'bg-amber-400'} inline-block"></span>
+          <span>${text}</span>
+        `;
+      }
+
+      warmUp() {
+        if (!this.synth || this.isWarmedUp) return;
+        try {
+          const silentUtterance = new SpeechSynthesisUtterance(' ');
+          silentUtterance.volume = 0;
+          silentUtterance.rate = 2;
+          if (this.selectedVoice) silentUtterance.voice = this.selectedVoice;
+          this.synth.speak(silentUtterance);
+          this.isWarmedUp = true;
+        } catch (e) {
+          // 忽略預熱例外
+        }
+      }
+
+      prebuildCache(vocabList) {
+        this.utteranceCache.clear();
+        if (!this.synth) return;
+
+        vocabList.forEach((item, idx) => {
+          const wordKey = `word_${idx}_${item.word}`;
+          const exKey = `ex_${idx}_${item.example}`;
+
+          this.utteranceCache.set(wordKey, this.createUtterance(item.word, 'word'));
+          this.utteranceCache.set(exKey, this.createUtterance(item.example, 'example'));
+        });
+      }
+
+      rebuildCache() {
+        if (window.appState && window.appState.cards) {
+          this.prebuildCache(window.appState.cards);
+        }
+      }
+
+      createUtterance(text, type) {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        u.rate = this.rate;
+        u.pitch = 1.0;
+        u.volume = 1.0;
+        if (this.selectedVoice) {
+          u.voice = this.selectedVoice;
+        }
+
+        u.onstart = () => {
+          this.setVisualSpeakingState(type, true);
+        };
+        u.onend = () => {
+          this.setVisualSpeakingState(type, false);
+        };
+        u.onerror = () => {
+          this.setVisualSpeakingState(type, false);
+        };
+
+        return u;
+      }
+
+      setRate(newRate) {
+        this.rate = newRate;
+        this.utteranceCache.forEach((utterance) => {
+          utterance.rate = newRate;
+        });
+      }
+
+      speakCached(cacheKey, fallbackText, type) {
+        if (!this.synth) return;
+
+        this.synth.cancel();
+        if (this.synth.paused) {
+          this.synth.resume();
+        }
+
+        this.setVisualSpeakingState('word', false);
+        this.setVisualSpeakingState('example', false);
+
+        let utterance = this.utteranceCache.get(cacheKey);
+        if (!utterance) {
+          utterance = this.createUtterance(fallbackText, type);
+          this.utteranceCache.set(cacheKey, utterance);
+        }
+        utterance.rate = this.rate;
+        if (this.selectedVoice && !utterance.voice) {
+          utterance.voice = this.selectedVoice;
+        }
+
+        this.setVisualSpeakingState(type, true);
+        this.synth.speak(utterance);
+      }
+
+      setVisualSpeakingState(type, isSpeaking) {
+        const selector = type === 'word' ? '.speak-word-btn' : '.speak-example-btn';
+        document.querySelectorAll(selector).forEach(btn => {
+          if (isSpeaking) {
+            btn.classList.add('speaking');
+          } else {
+            btn.classList.remove('speaking');
+          }
+        });
+      }
+    }
+
+    /**
+     * 3. 語音辨識發音練習控制器 (Web Speech API - SpeechRecognition)
+     */
+    class SpeechPracticeController {
+      constructor() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        this.recognition = SpeechRecognition ? new SpeechRecognition() : null;
+        this.isRecording = false;
+        this.btnMic = document.getElementById('btn-mic-practice');
+        this.resultEl = document.getElementById('speech-result-text');
+
+        if (this.recognition) {
+          this.recognition.lang = 'en-US';
+          this.recognition.interimResults = false;
+          this.recognition.maxAlternatives = 1;
+
+          this.recognition.onstart = () => {
+            this.isRecording = true;
+            this.updateMicUI(true);
+          };
+
+          this.recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript;
+            this.showResult(transcript);
+          };
+
+          this.recognition.onerror = (event) => {
+            this.isRecording = false;
+            this.updateMicUI(false);
+            if (event.error === 'not-allowed') {
+              showToast('請允許麥克風權限以進行發音練習');
+            } else if (event.error !== 'aborted') {
+              showToast('未偵測到語音，請再試一次');
+            }
+          };
+
+          this.recognition.onend = () => {
+            this.isRecording = false;
+            this.updateMicUI(false);
+          };
+        }
+      }
+
+      toggle() {
+        if (!this.recognition) {
+          showToast('此瀏覽器不支援 Web Speech API 語音辨識');
+          return;
+        }
+
+        if (this.isRecording) {
+          this.recognition.stop();
+        } else {
+          // 停止正在播放的 TTS 避免干擾錄音
+          if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+          }
+          try {
+            this.recognition.start();
+          } catch (e) {
+            // 忽略重複啟動錯誤
+          }
+        }
+      }
+
+      stopAndReset() {
+        if (this.recognition && this.isRecording) {
+          try {
+            this.recognition.abort();
+          } catch (e) {}
+        }
+        this.isRecording = false;
+        this.updateMicUI(false);
+        if (this.resultEl) {
+          this.resultEl.textContent = '';
+          this.resultEl.classList.add('hidden');
+        }
+      }
+
+      updateMicUI(recording) {
+        if (!this.btnMic) return;
+        if (recording) {
+          this.btnMic.classList.remove('bg-emerald-500', 'hover:bg-emerald-400');
+          this.btnMic.classList.add('mic-recording', 'bg-red-500');
+        } else {
+          this.btnMic.classList.remove('mic-recording', 'bg-red-500');
+          this.btnMic.classList.add('bg-emerald-500', 'hover:bg-emerald-400');
+        }
+      }
+
+      showResult(text) {
+        if (!this.resultEl) return;
+        this.resultEl.textContent = text;
+        this.resultEl.classList.remove('hidden');
+      }
+    }
+
+    /**
+     * 4. 應用程式狀態與互動控制
+     */
+    const tts = new ZeroLatencyTTS();
+    const speechPractice = new SpeechPracticeController();
+
+    const appState = {
+      cards: [...DEFAULT_VOCABULARY],
+      currentIndex: 0,
+      isFlipped: false,
+      autoPlay: false,
+      speechRate: 1.0,
+    };
+    window.appState = appState;
+
+    // DOM 元素快取
+    const elFlashcard = document.getElementById('flashcard');
+    const elCardCounter = document.getElementById('card-counter');
+    const elProgressBar = document.getElementById('progress-bar');
+    const elProgressPercent = document.getElementById('progress-percent');
+    const elFrontWord = document.getElementById('front-word');
+    const elFrontPos = document.getElementById('front-pos');
+    const elBackMeaning = document.getElementById('back-meaning');
+    const elBackWordChip = document.getElementById('back-word-chip');
+    const elBackExample = document.getElementById('back-example');
+
+    // 顯示 Toast 提示訊息
+    let toastTimer = null;
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      const textEl = document.getElementById('toast-message');
+      textEl.textContent = msg;
+      container.classList.remove('opacity-0', '-translate-y-2');
+      container.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        container.classList.remove('opacity-100', 'translate-y-0');
+        container.classList.add('opacity-0', '-translate-y-2');
+      }, 2400);
+    }
+
+    // 渲染當前卡片內容
+    function renderCard(triggerAutoSpeak = false) {
+      const total = appState.cards.length;
+      const card = appState.cards[appState.currentIndex];
+      if (!card) return;
+
+      // 切換卡片時重置語音辨識狀態與結果
+      speechPractice.stopAndReset();
+
+      // 更新計數與進度條
+      const currentNum = appState.currentIndex + 1;
+      elCardCounter.textContent = `${currentNum}/${total}`;
+      const pct = Math.round((currentNum / total) * 100);
+      elProgressBar.style.width = `${pct}%`;
+      elProgressPercent.textContent = `${pct}%`;
+
+      // 更新正面內容
+      elFrontWord.textContent = card.word;
+      elFrontPos.textContent = card.pos ? `(${card.pos.replace(/[()]/g, '')})` : '';
+
+      // 更新背面內容
+      elBackMeaning.textContent = card.meaning;
+      elBackWordChip.textContent = card.word;
+      elBackExample.textContent = card.example;
+
+      // 翻面狀態同步
+      if (appState.isFlipped) {
+        elFlashcard.classList.add('flipped');
+      } else {
+        elFlashcard.classList.remove('flipped');
+      }
+
+      // 若開啟自動發音
+      if (triggerAutoSpeak && appState.autoPlay) {
+        if (appState.isFlipped) {
+          speakCurrentExample();
+        } else {
+          speakCurrentWord();
+        }
+      }
+    }
+
+    // 播放當前單字
+    function speakCurrentWord() {
+      const card = appState.cards[appState.currentIndex];
+      if (!card) return;
+      const key = `word_${appState.currentIndex}_${card.word}`;
+      tts.speakCached(key, card.word, 'word');
+    }
+
+    // 播放當前例句
+    function speakCurrentExample() {
+      const card = appState.cards[appState.currentIndex];
+      if (!card) return;
+      const key = `ex_${appState.currentIndex}_${card.example}`;
+      tts.speakCached(key, card.example, 'example');
+    }
+
+    // 翻轉卡片
+    function toggleFlip(forceState = null) {
+      appState.isFlipped = forceState !== null ? forceState : !appState.isFlipped;
+      if (!appState.isFlipped) {
+        speechPractice.stopAndReset();
+      }
+      if (appState.isFlipped) {
+        elFlashcard.classList.add('flipped');
+        if (appState.autoPlay) {
+          speakCurrentExample();
+        }
+      } else {
+        elFlashcard.classList.remove('flipped');
+        if (appState.autoPlay) {
+          speakCurrentWord();
+        }
+      }
+    }
+
+    // 上一張 / 下一張
+    function goPrev() {
+      appState.isFlipped = false;
+      appState.currentIndex = (appState.currentIndex - 1 + appState.cards.length) % appState.cards.length;
+      renderCard(true);
+    }
+
+    function goNext() {
+      appState.isFlipped = false;
+      appState.currentIndex = (appState.currentIndex + 1) % appState.cards.length;
+      renderCard(true);
+    }
+
+    // 隨機洗牌
+    function shuffleCards() {
+      const shuffled = [...appState.cards];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      appState.cards = shuffled;
+      appState.currentIndex = 0;
+      appState.isFlipped = false;
+      tts.prebuildCache(appState.cards);
+      renderCard(true);
+      showToast('已隨機洗牌全部單字');
+    }
+
+    /**
+     * 5. CSV 解析器
+     */
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cell = '';
+      let inQuotes = false;
+
+      const cleanText = text.replace(/^\uFEFF/, '');
+
+      for (let i = 0; i < cleanText.length; i++) {
+        const char = cleanText[i];
+        const nextChar = cleanText[i + 1];
+
+        if (char === '"') {
+          if (inQuotes && nextChar === '"') {
+            cell += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (char === ',' && !inQuotes) {
+          row.push(cell.trim());
+          cell = '';
+        } else if ((char === '\r' || char === '\n') && !inQuotes) {
+          if (char === '\r' && nextChar === '\n') i++;
+          row.push(cell.trim());
+          if (row.some(col => col !== '')) {
+            rows.push(row);
+          }
+          row = [];
+          cell = '';
+        } else {
+          cell += char;
+        }
+      }
+
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell.trim());
+        if (row.some(col => col !== '')) {
+          rows.push(row);
+        }
+      }
+
+      const parsedCards = [];
+      rows.forEach((cols, index) => {
+        if (cols.length < 3) return;
+        const firstColLower = cols[0].toLowerCase();
+        if (index === 0 && (firstColLower.includes('word') || firstColLower.includes('單字') || firstColLower.includes('英文'))) {
+          return;
+        }
+        parsedCards.push({
+          word: cols[0] || '',
+          pos: cols[1] || '',
+          meaning: cols[2] || '',
+          example: cols[3] || ''
+        });
+      });
+
+      return parsedCards;
+    }
+
+    /**
+     * 6. 事件綁定
+     */
+    function bindEvents() {
+      // 發音按鈕
+      document.querySelectorAll('[data-action="speak-word"]').forEach(btn => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          speakCurrentWord();
+        });
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+        });
+      });
+
+      document.querySelectorAll('[data-action="speak-example"]').forEach(btn => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          speakCurrentExample();
+        });
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+        });
+      });
+
+      // 麥克風錄音練習按鈕
+      const btnMic = document.getElementById('btn-mic-practice');
+      if (btnMic) {
+        btnMic.addEventListener('click', (e) => {
+          e.stopPropagation();
+          speechPractice.toggle();
+        });
+      }
+
+      // 背面左下角「翻回正面」按鈕
+      document.querySelectorAll('[data-action="flip-front"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleFlip(false);
+        });
+      });
+
+      // 卡片空白處點擊翻面
+      elFlashcard.addEventListener('click', (e) => {
+        const dropdown = document.getElementById('card-dropdown');
+        if (!dropdown.classList.contains('hidden')) {
+          dropdown.classList.add('hidden');
+          return;
+        }
+        toggleFlip();
+      });
+
+      // 卡片右上角三點選單
+      const btnCardMenu = document.getElementById('btn-card-menu');
+      const cardDropdown = document.getElementById('card-dropdown');
+      btnCardMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cardDropdown.classList.toggle('hidden');
+      });
+
+      document.addEventListener('click', () => {
+        cardDropdown.classList.add('hidden');
+      });
+
+      // 恢復內建 29 單字
+      document.getElementById('btn-reset-default').addEventListener('click', (e) => {
+        e.stopPropagation();
+        cardDropdown.classList.add('hidden');
+        appState.cards = [...DEFAULT_VOCABULARY];
+        appState.currentIndex = 0;
+        appState.isFlipped = false;
+        tts.prebuildCache(appState.cards);
+        renderCard(false);
+        showToast('已恢復內建 29 個單字');
+      });
+
+      document.getElementById('btn-open-list-menu').addEventListener('click', (e) => {
+        e.stopPropagation();
+        cardDropdown.classList.add('hidden');
+        openWordListModal();
+      });
+
+      // 導覽按鈕
+      document.getElementById('btn-prev').addEventListener('click', goPrev);
+      document.getElementById('btn-next').addEventListener('click', goNext);
+      document.getElementById('btn-flip').addEventListener('click', () => toggleFlip());
+      document.getElementById('btn-shuffle').addEventListener('click', shuffleCards);
+
+      // 語速切換
+      document.getElementById('btn-rate').addEventListener('click', () => {
+        appState.speechRate = appState.speechRate === 1.0 ? 0.8 : 1.0;
+        tts.setRate(appState.speechRate);
+        document.getElementById('rate-label').textContent = `${appState.speechRate.toFixed(1)}x`;
+        showToast(appState.speechRate === 0.8 ? '語速已切換為 0.8x（慢速練習）' : '語速已切換為 1.0x（正常語速）');
+      });
+
+      // 自動發音切換
+      document.getElementById('btn-autoplay').addEventListener('click', () => {
+        appState.autoPlay = !appState.autoPlay;
+        const dot = document.getElementById('autoplay-dot');
+        const btn = document.getElementById('btn-autoplay');
+        if (appState.autoPlay) {
+          dot.classList.replace('bg-gray-500', 'bg-emerald-400');
+          btn.classList.add('border-emerald-500/40', 'text-white');
+          showToast('已開啟翻面/切卡自動發音');
+        } else {
+          dot.classList.replace('bg-emerald-400', 'bg-gray-500');
+          btn.classList.remove('border-emerald-500/40', 'text-white');
+          showToast('已關閉自動發音');
+        }
+      });
+
+      // 單字清單 Modal 控制
+      document.getElementById('btn-list').addEventListener('click', openWordListModal);
+      document.getElementById('btn-close-modal').addEventListener('click', closeWordListModal);
+      document.getElementById('list-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'list-modal') closeWordListModal();
+      });
+
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        renderWordListItems(e.target.value);
+      });
+
+      // CSV 檔案匯入
+      document.getElementById('csv-upload').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const newCards = parseCSV(event.target.result);
+            if (newCards.length === 0) {
+              showToast('CSV 格式錯誤或沒有有效單字資料');
+              return;
+            }
+            appState.cards = newCards;
+            appState.currentIndex = 0;
+            appState.isFlipped = false;
+            tts.prebuildCache(appState.cards);
+            renderCard(false);
+            showToast(`成功匯入 ${newCards.length} 個單字！`);
+          } catch (err) {
+            showToast('讀取 CSV 發生錯誤，請確認檔案編碼為 UTF-8');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+
+      // 鍵盤快捷鍵支援
+      document.addEventListener('keydown', (e) => {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+        if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          goPrev();
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          goNext();
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          toggleFlip();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          if (appState.isFlipped) {
+            speakCurrentExample();
+          } else {
+            speakCurrentWord();
+          }
+        } else if (e.code === 'Escape') {
+          closeWordListModal();
+        }
+      });
+
+      // 手機觸控左右滑動切卡
+      let touchStartX = 0;
+      let touchStartY = 0;
+      const cardStage = document.getElementById('card-stage');
+
+      cardStage.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+        touchStartY = e.changedTouches[0].screenY;
+      }, { passive: true });
+
+      cardStage.addEventListener('touchend', (e) => {
+        const dx = e.changedTouches[0].screenX - touchStartX;
+        const dy = e.changedTouches[0].screenY - touchStartY;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          if (dx > 0) {
+            goPrev();
+          } else {
+            goNext();
+          }
+        }
+      }, { passive: true });
+    }
+
+    /**
+     * 7. 單字總覽清單邏輯
+     */
+    function openWordListModal() {
+      const modal = document.getElementById('list-modal');
+      document.getElementById('modal-total-count').textContent = appState.cards.length;
+      document.getElementById('search-input').value = '';
+      renderWordListItems('');
+      modal.classList.remove('hidden');
+    }
+
+    function closeWordListModal() {
+      document.getElementById('list-modal').classList.add('hidden');
+    }
+
+    function renderWordListItems(keyword) {
+      const container = document.getElementById('word-list-container');
+      const kw = keyword.trim().toLowerCase();
+
+      const filtered = appState.cards
+        .map((item, idx) => ({ ...item, originalIndex: idx }))
+        .filter(item =>
+          !kw ||
+          item.word.toLowerCase().includes(kw) ||
+          item.meaning.toLowerCase().includes(kw) ||
+          item.example.toLowerCase().includes(kw)
+        );
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="py-12 text-center text-gray-500 text-sm">找不到符合「${keyword}」的單字</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const isCurrent = item.originalIndex === appState.currentIndex;
+        return `
+          <div data-jump-index="${item.originalIndex}"
+            class="flex items-center justify-between p-3 rounded-xl cursor-pointer transition ${isCurrent ? 'bg-blue-600/20 border border-blue-500/40' : 'hover:bg-white/5'}">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="text-xs font-mono text-gray-500 w-6 text-right shrink-0">${item.originalIndex + 1}</span>
+              <div class="truncate">
+                <div class="flex items-baseline gap-2">
+                  <span class="font-bold text-white text-base">${item.word}</span>
+                  <span class="text-xs text-gray-400">(${item.pos.replace(/[()]/g, '')})</span>
+                  <span class="text-sm text-blue-300 font-medium">${item.meaning}</span>
+                </div>
+                <p class="text-xs text-gray-400 truncate mt-0.5">${item.example}</p>
+              </div>
+            </div>
+            <button type="button" data-list-speak="${item.originalIndex}"
+              class="shrink-0 ml-2 p-2 rounded-lg bg-white/10 hover:bg-blue-600 text-white transition">
+              🔊
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-jump-index]').forEach(row => {
+        row.addEventListener('click', () => {
+          const idx = Number(row.getAttribute('data-jump-index'));
+          appState.currentIndex = idx;
+          appState.isFlipped = false;
+          renderCard(true);
+          closeWordListModal();
+        });
+      });
+
+      container.querySelectorAll('[data-list-speak]').forEach(btn => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const idx = Number(btn.getAttribute('data-list-speak'));
+          const card = appState.cards[idx];
+          if (card) {
+            tts.speakCached(`word_${idx}_${card.word}`, card.word, 'word');
+          }
+        });
+        btn.addEventListener('click', (e) => e.stopPropagation());
+      });
+    }
+
+    // 啟動初始化
+    window.addEventListener('DOMContentLoaded', () => {
+      tts.prebuildCache(appState.cards);
+      bindEvents();
+      renderCard(false);
+    });
+  </script>
+</body>
+</html>
